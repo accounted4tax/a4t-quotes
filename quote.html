@@ -360,6 +360,13 @@
       if (!client) errs.unshift('Choose a client.');
       if (!lines.length) errs.push('Add at least one service.');
       const warns = [], has = (re) => lines.some(l => re.test((l.service && l.service.name) || ''));
+      // Self Assessment return for a tax year that hasn't ended yet – usually the year should be the one just ended
+      // (the quote year sets which return the balance belongs to in the Practice Manager and portal).
+      const saReturn = lines.some(l => l.service && l.service.service_kind !== 'ongoing' && /Self Assessment|SA100|tax return/i.test(l.service.name || '') && !/MTD|Making Tax Digital|registration/i.test(l.service.name || ''));
+      if (client && client.client_type !== 'ltd' && saReturn && quote.year_end_date && quote.year_end_date >= Q.todayISO()) {
+        const ye = Number(quote.year_end_date.slice(0, 4));
+        warns.push(`This Self Assessment quote is for tax year ${Q.taxYearLabel(quote.year_end_date)}, which hasn't ended yet. If it's for the return being filed now (${Q.taxYearLabel((ye - 1) + '-04-05')}), change the Year end to 05/04/${ye - 1}.`);
+      }
       if (clientPays.for && client && clientPays.for === client.id) {
         if (clientPays.book && has(/^Bookkeeping/i)) warns.push('This client already pays for bookkeeping on another paid quote – check you are not charging it twice.');
         if (clientPays.soft && has(/^Accounting software/i)) warns.push('This client already pays for accounting software on another paid quote – check you are not charging it twice.');
