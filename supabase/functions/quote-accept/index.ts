@@ -57,7 +57,7 @@ async function load(token: string) {
   if (!q) return null;
   const { data: lines } = await db.from('qs_quote_lines').select('*').eq('quote_id', q.id).order('sort_order');
   const ids = (lines || []).map((l: any) => l.service_id).filter(Boolean);
-  const { data: svc } = ids.length ? await db.from('services_catalogue').select('id,description,loe_schedule_key,requires_id').in('id', ids) : { data: [] as any[] };
+  const { data: svc } = ids.length ? await db.from('services_catalogue').select('id,description,loe_schedule_key,requires_id,service_kind').in('id', ids) : { data: [] as any[] };
   const services = Object.fromEntries((svc || []).map((s: any) => [s.id, s]));
   const { data: st } = await db.from('qs_settings').select('key,value');
   const S = Object.fromEntries((st || []).map((x: any) => [x.key, x.value]));

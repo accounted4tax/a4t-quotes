@@ -98,6 +98,12 @@ export function assembleLoe(T: Templates, d: {
   const ye = q.year_end_date;
   const y = ye ? Number(String(ye).slice(0, 4)) : null;
   const firstPeriod = !ye ? 'the period in your quote' : ltd ? `the accounting period ending ${fmtDate(ye)}` : `the tax year ${y! - 1}/${String(y).slice(-2)} (6 April ${y! - 1} to 5 April ${y})`;
+  // Ongoing services renew at the next year end on/after the start date (a past year end, e.g. a 2025/26 return quoted
+  // in December 2026, would read "runs to 5 April 2026"). One-off work only: the renewal sentence is left out.
+  const ongoing = lines.some((l: any) => l.runs_until_cancelled || l.charge_kind === 'ongoing' || (d.services[l.service_id] || {}).service_kind === 'ongoing');
+  const startIso = String(q.start_date || q.created_at || '').slice(0, 10);
+  let renewal: string | null = ye ? String(ye).slice(0, 10) : null;
+  while (renewal && startIso && renewal < startIso) renewal = `${Number(renewal.slice(0, 4)) + 1}${renewal.slice(4)}`;
   const servicesList = lines.map((l) => `- ${l.description}${l.period_label ? ` (${l.period_label})` : ''}`).join('\n');
   const schedulesList = scheds.length ? 'Schedule' + (scheds.length > 1 ? 's ' : ' ') + scheds.map((k) => `${k} (${T.schedules[k].title.replace(/\s*\(.*\)$/, '')})`).join(', ') : 'Schedules of services';
   const vars: Record<string, string> = {
@@ -105,13 +111,15 @@ export function assembleLoe(T: Templates, d: {
     client_name: c.full_name || '', client_first_name: String(c.full_name || '').trim().split(/\s+/)[0] || '',
     business_name: ltd ? (c.company_name || '') : (c.trading_name || ''), client_address: c.address || '',
     company_name: c.company_name || '', company_number: c.crn || '', nominated_person: c.full_name || '',
-    start_date: fmtDate(q.start_date || q.created_at), first_period: firstPeriod, year_end: ye ? fmtDate(ye) : 'your year end',
+    start_date: fmtDate(q.start_date || q.created_at), first_period: firstPeriod, year_end: renewal ? fmtDate(renewal) : 'your year end',
     services_list: servicesList, total: gbp(Number(q.total || 0)), schedules_list: schedulesList, payroll_frequency: 'monthly',
   };
   const prep = (s: string) => fill(applyConditions(s, flags, plan), vars);
 
   const parts: { key: string; title: string; md: string }[] = [];
-  parts.push({ key: 'A', title: 'Engagement letter', md: prep(T.part_a.replace('{{client_name}} {{business_name}} {{client_address}}', '{{client_name}}\n{{business_name}}\n{{client_address}}')) });
+  let partA = T.part_a.replace('{{client_name}} {{business_name}} {{client_address}}', '{{client_name}}\n{{business_name}}\n{{client_address}}');
+  if (!ongoing) partA = partA.replace(/\n\nFor ongoing services, this engagement runs to \{\{year_end\}\}[^\n]*/, '');
+  parts.push({ key: 'A', title: 'Engagement letter', md: prep(partA) });
   parts.push({ key: 'B', title: 'Standard terms and conditions of business', md: prep(T.part_b) });
   parts.push({ key: 'C', title: 'Privacy notice', md: prep(T.part_c) });
   for (const k of scheds) {
